@@ -1,28 +1,52 @@
 name: hla-mapper
 
 channels:
-  - statiskit 
   - conda-forge
   - bioconda
-  - defaults
+  - statiskit
+  - nodefaults
 
 dependencies:
+  - python=3.11
+  - zlib
+  - r-base
+  - r-essentials
+  - r-ggplot2
+  - r-plotly
+  - r-pacman
+  - r-shiny
+  - r-shinyjs
+  - r-stringr
+  - r-purrr
+  - r-dplyr
+  - r-tidyr
+  - r-htmlwidgets
+  - r-forcats
+  - r-shinyalert
   - gcc=11.4.0
   - gxx=11.4.0
-  - bwa=0.7.17
-  - freebayes=1.3.6
-  - samtools=1.19
-  - bcftools=1.19
+  - bwa=0.7.19
+  - freebayes=1.3.10
+  - samtools=1.21
+  - bcftools=1.21
   - star=2.7.10b
-  - whatshap=2.2
+  - whatshap=2.8
+  - hapcut2=1.3.4
+  - minimap2=2.31
   - py-bgzip
-  - tabix
+  - tabix=1.11
   - parallel
-  - boost=1.74.0=py310h7c3ba0c_5
-  - boost-cpp=1.74.0=h75c5d50_8
-  - cmake=3.29.2
-  - zlib
+  - libboost-devel
+  - cmake=3.29
   - htop
-  - wget
+  - wget=1.21.4
   - openjdk=17
-  - blast
+  - abra2=2.24
+  - mafft
+  - clair3=2.0.6
+  - glnexus=1.4.1
+  - picard=3.4.0
+  - cpulimit
+  - ont-modkit
+  - gatk4
+  

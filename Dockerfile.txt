@@ -1,0 +1,100 @@
+FROM ubuntu:22.04
+
+WORKDIR /home
+
+ENV LC_ALL en_US.UTF-8
+ENV LANG en_US.UTF-8
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ UTC
+
+
+# System dependencies needed by Miniconda and applications
+RUN apt-get update && apt-get install -y \
+    wget \
+    bzip2 \
+    ca-certificates \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+
+RUN apt-get update && apt-get install -y build-essential zlib1g-dev libncurses-dev git libboost-all-dev wget libcurl4-openssl-dev gzip zip libssl-dev nano cmake aria2
+
+RUN apt-get install -y python3-dev python3-pip
+
+
+# --------------------------------------------------
+# Install Miniconda & Packages into Base
+# --------------------------------------------------
+ENV CONDA_DIR=/opt/miniconda
+ENV PATH=${CONDA_DIR}/bin:$PATH
+
+RUN wget --quiet \
+    https://repo.anaconda.com/miniconda/Miniconda3-py311_24.11.1-0-Linux-x86_64.sh \
+    -O /tmp/miniconda.sh && \
+    bash /tmp/miniconda.sh -b -p ${CONDA_DIR} && \
+    rm /tmp/miniconda.sh
+
+RUN conda config --system --remove channels defaults || true && \
+    conda config --system --add channels conda-forge && \
+    conda config --system --add channels bioconda && \
+    conda config --system --set channel_priority flexible
+
+COPY hla-mapper.yml /tmp/hla-mapper.yml
+
+RUN conda env update --name base --file /tmp/hla-mapper.yml && \
+    conda clean -afy
+
+
+
+RUN wget https://github.com/broadinstitute/picard/releases/download/3.1.1/picard.jar
+
+
+WORKDIR /home
+RUN git clone https://github.com/erickcastelli/hla-mapper5_test
+WORKDIR /home/hla-mapper5_test
+RUN mkdir /home/hla-mapper5_test/build
+WORKDIR /home/hla-mapper5_test/build
+RUN cmake ../src/
+RUN make
+RUN cp hla-mapper /usr/bin
+
+
+
+WORKDIR /home
+RUN echo "bwa=/opt/miniconda/bin/bwa" >> ~/.hla-mapper5 && \
+    echo "minimap2=/opt/miniconda/bin/minimap2" >> ~/.hla-mapper5 && \
+    echo "samtools=/opt/miniconda/bin/samtools" >> ~/.hla-mapper5 && \
+    echo "bcftools=/opt/miniconda/bin/bcftools" >> ~/.hla-mapper5 && \
+    echo "freebayes=/opt/miniconda/bin/freebayes" >> ~/.hla-mapper5 && \
+    echo "star=/opt/miniconda/bin/STAR" >> ~/.hla-mapper5 && \
+    echo "picard=/home/picard.jar" >> ~/.hla-mapper5 && \
+    echo "whatshap=/opt/miniconda/bin/whatshap" >> ~/.hla-mapper5 && \
+    echo "hapcut2=/opt/miniconda/bin/hapcut2" >> ~/.hla-mapper5 && \
+    echo "extractHAIRs=/opt/miniconda/bin/extractHAIRS" >> ~/.hla-mapper5 && \
+    echo "abra2=/opt/miniconda/bin/abra2" >> ~/.hla-mapper5 && \
+    echo "db=/home/hla-mapper/hla-mapper_5_db_latest/" >> ~/.hla-mapper5
+
+
+
+WORKDIR /home/hla-mapper
+#RUN aria2c --check-certificate=false -x 16 -s 16 https://www.castelli-lab.net/support/hla-mapper_5_db_latest.zip
+RUN aria2c -x 8 -s 8 -o hla-mapper_5_db_latest.zip "https://github.com/erickcastelli/hla-mapper5_test/releases/latest/download/hla-mapper_5_db_latest.zip"
+
+RUN unzip hla-mapper_5_db_latest.zip
+RUN rm hla-mapper_5_db_latest.zip
+
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y locales
+
+RUN sed -i -e 's/# en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen && \
+    dpkg-reconfigure --frontend=noninteractive locales && \
+    update-locale LANG=en_US.UTF-8
+
+ENV LANG en_US.UTF-8
+
+
+WORKDIR /home
+
+CMD ["bash"]
+
+
