@@ -50,10 +50,10 @@ RUN wget https://github.com/broadinstitute/picard/releases/download/3.1.1/picard
 
 
 WORKDIR /home
-RUN git clone https://github.com/erickcastelli/hla-mapper5_test
-WORKDIR /home/hla-mapper5_test
-RUN mkdir /home/hla-mapper5_test/build
-WORKDIR /home/hla-mapper5_test/build
+RUN git clone https://github.com/erickcastelli/hla-mapper
+WORKDIR /home/hla-mapper
+RUN mkdir /home/hla-mapper/build
+WORKDIR /home/hla-mapper/build
 RUN cmake ../src/
 RUN make
 RUN cp hla-mapper /usr/bin
