@@ -181,9 +181,9 @@ cd hla-mapper
 
 3. Download and unpack the latest database:
 ```bash
-aria2c -x 8 -s 8 -o hla-mapper_5_db_latest.zip "https://github.com/erickcastelli/hla-mapper5_test/releases/latest/download/hla-mapper_5_db_latest.zip"
+aria2c -x 8 -s 8 -o hla-mapper_5_db_latest.zip "https://github.com/erickcastelli/hla-mapper/releases/latest/download/hla-mapper_5_db_latest.zip"
   or
-wget "https://github.com/erickcastelli/hla-mapper5_test/releases/latest/download/hla-mapper_5_db_latest.zip"
+wget "https://github.com/erickcastelli/hla-mapper/releases/latest/download/hla-mapper_5_db_latest.zip"
 
 unzip hla-mapper_5_db_latest.zip
 ```
@@ -245,9 +245,9 @@ cmake ../src/
 make
 
 # 3. Download database
-aria2c -x 8 -s 8 -o hla-mapper_5_db_latest.zip "https://github.com/erickcastelli/hla-mapper5_test/releases/latest/download/hla-mapper_5_db_latest.zip"
+aria2c -x 8 -s 8 -o hla-mapper_5_db_latest.zip "https://github.com/erickcastelli/hla-mapper/releases/latest/download/hla-mapper_5_db_latest.zip"
   or
-wget "https://github.com/erickcastelli/hla-mapper5_test/releases/latest/download/hla-mapper_5_db_latest.zip"
+wget "https://github.com/erickcastelli/hla-mapper/releases/latest/download/hla-mapper_5_db_latest.zip"
 
 unzip hla-mapper_5_db_latest.zip
 
