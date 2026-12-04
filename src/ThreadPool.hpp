@@ -1,6 +1,5 @@
-//Based on https://github.com/progschj/ThreadPool
-
-
+//from https://github.com/progschj/ThreadPool
+// used in hla-mapper, download from the link above
 
 #ifndef THREAD_POOL_H
 #define THREAD_POOL_H

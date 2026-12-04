@@ -1,3 +1,10 @@
+//  hla-mapper
+//
+//  Created by Erick C. Castelli
+//  2026 GeMBio.Unesp.
+//  erick.castelli@unesp.br
+// Contributions from code on the web
+
 #include <iostream>
 #include <stdlib.h>
 #include <stdio.h>
@@ -15,25 +22,71 @@
 #include <boost/iostreams/filtering_stream.hpp>
 #include <boost/iostreams/filter/gzip.hpp>
 #include <mutex>
+#include <filesystem>
 
-#include "map_dna.hpp"
+#include "map.hpp"
 #include "external.hpp"
 #include "functions.hpp"
 #include "ThreadPool.hpp"
+
+
+namespace fs = std::filesystem;
 
 mutex mtxp;
 
 int minhit = 3;
 
+
 void main_preselect ()
 {
 
-    int v_check = 0;
+    if (v_nanopore == 1) {minhit = 20;}
+	
+	
+	int v_check = 0;
     if (v_r0 != "") {v_check = 1;}
     if ((v_r1 != "") && (v_r2 != "")) {v_check = 1;}
     if (v_bam != "") {v_check = 1;}
-    if ((v_r1 != "") && (v_r1 == v_r2)) {warnings.push_back("r1 and r2 must be different fastq files"); v_check = 0;}
-    if (v_sample == "") {warnings.push_back("You must indicate a sample name or id (sample=)"); v_check = 0;}
+    if ((v_r1 != "") && (v_r1 == v_r2)) {warnings.push_back("r1 and r2 must be two different files!"); v_check = 0;}
+	
+	if ((v_r1 != "") && (v_sample == "")) 
+	{
+		string basefile = v_r1;
+		string basename = basefile.substr(basefile.find_last_of("/\\") + 1);
+		v_sample = basename; 
+		boost::algorithm::replace_all(v_sample, ".fastq.gz", "");
+		boost::algorithm::replace_all(v_sample, ".fastq", "");
+		boost::algorithm::replace_all(v_sample, ".fq.gz", "");
+		boost::algorithm::replace_all(v_sample, ".fq", "");
+		v_sample = v_sample + "_";
+	}
+
+	if ((v_r0 != "") && (v_sample == "")) 
+	{
+		string basefile = v_r0;
+		string basename = basefile.substr(basefile.find_last_of("/\\") + 1);
+		v_sample = basename; 
+		boost::algorithm::replace_all(v_sample, ".fastq.gz", "");
+		boost::algorithm::replace_all(v_sample, ".fastq", "");
+		boost::algorithm::replace_all(v_sample, ".fq.gz", "");
+		boost::algorithm::replace_all(v_sample, ".fq", "");
+		v_sample = v_sample + "_";
+	}
+
+
+	if ((v_bam != "") && (v_sample == "")) 
+	{
+		string basefile = v_bam;
+		string basename = basefile.substr(basefile.find_last_of("/\\") + 1);
+		v_sample = basename;
+		boost::algorithm::replace_all(v_sample, ".bam", "");
+		boost::algorithm::replace_all(v_sample, ".BAM", "");
+		v_sample = v_sample + "_";
+	}
+	
+	if (v_sample == "") {v_check = 0;}
+	
+	
 
     if (((v_db == "") || (v_sample == "")) || (v_check == 0))
     {
@@ -44,59 +97,97 @@ void main_preselect ()
         screen_message (screen_size, 0, v_message, 1, v_quiet);
         screen_message (screen_size, 0, "", 1, v_quiet);
         
-        v_message = "Usage:     hla-mapper select r1=R1.gz r2=R2.gz sample=name db=path <options>";
+        help_message (screen_size, 0,   "Goal:      Pre-filter HLA-like sequences using motif detection.", 1, v_quiet);
+        help_message (screen_size, 0,   "           Uses pattern-based algorithms to identify reads that resemble HLA", 1, v_quiet);
+        help_message (screen_size, 0,   "           gene sequences from FASTQ or BAM files. Serves as a rapid", 1, v_quiet);
+        help_message (screen_size, 0,   "           preprocessing step to enrich for potential HLA reads before", 1, v_quiet);
+        help_message (screen_size, 0,   "           detailed mapping, though selected reads may include non-HLA", 1, v_quiet);
+        help_message (screen_size, 0,   "           sequences with similar motifs. Automatically called by the", 1, v_quiet);
+        help_message (screen_size, 0,   "           'map' function when processing fastq or BAM data.", 1, v_quiet);
+        help_message (screen_size, 0,   "", 1, v_quiet);
+        
+        v_message = "Usage:     hla-mapper select -r1 R1.gz -r2 R2.gz <options>";
+        screen_message (screen_size, 0, v_message, 1, v_quiet);
+        v_message = "           hla-mapper select -bam sample.bam <options>";
+        screen_message (screen_size, 0, v_message, 1, v_quiet);
+        v_message = "           hla-mapper select --help";
         screen_message (screen_size, 0, v_message, 1, v_quiet);
         screen_message (screen_size, 0, "", 1, v_quiet);
         
-        screen_message (screen_size, 0, "Mandatory options:", 1, v_quiet);
-        screen_message (screen_size, 2, "sample      sample name or identification", 1, v_quiet);
-        screen_message (screen_size, 2, "db          path to an hla-mapper database", 1, v_quiet);
-        screen_message (screen_size, 2, "r0          a single-ended fastq (fq, fastq, or gz, ignore r1/r2/bam)", 1, v_quiet);
-        screen_message (screen_size, 2, "r1          a paired-ended forward fastq (fq, fastq, or gz, ignore r0/bam)", 1, v_quiet);
-        screen_message (screen_size, 2, "r2          a paired-ended reverse fastq (fq, fastq, or gz, ignore r0/bam)", 1, v_quiet);
-        screen_message (screen_size, 2, "bam         a BAM file (ignore r0/r1/r2)", 1, v_quiet);
-        screen_message (screen_size, 2, "", 1, v_quiet);
-        
-        screen_message (screen_size, 0, "Other options:", 1, v_quiet);
-        screen_message (screen_size, 2, "output      output folder", 1, v_quiet);
-        screen_message (screen_size, 2, "threads     number of threads [default: " + v_threads + "]", 1, v_quiet);
-        screen_message (screen_size, 2, "bed         BED file to override the one in the database", 1, v_quiet);
-        screen_message (screen_size, 2, "buffer      number of sequences in buffer [default: " + to_string(v_buffer) + "]", 1, v_quiet);
-                        
-        if (v_bwa != "") {v_message = "[found at " + v_bwa + "]";}
-        if (v_bwa == "") {v_message = "(!!! bwa not detected !!!)";}
-        v_message = "bwa         path to BWA " + v_message;
-        screen_message (screen_size, 2, v_message, 1, v_quiet);
+       screen_message (screen_size, 0, "", 1, v_quiet);
+        screen_message (screen_size, 0, "Input options (bam, r1 and r2, or r0):", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
 
-          if (v_samtools != "") {v_message = "[found at " + v_samtools + "]";}
-          if (v_samtools == "") {v_message = "[!!!Samtools not detected!!!]";}
-          v_message = "samtools    path to Samtools " + v_message;
-          screen_message (screen_size, 2, v_message, 1, v_quiet);
-        
-        screen_message (screen_size, 2, "", 1, v_quiet);
-        screen_message (screen_size, 2, "--rna                 this is RNA-Seq data", 1, v_quiet);
-        screen_message (screen_size, 2, "--low-mem             force low memory mode", 1, v_quiet);
-        screen_message (screen_size, 2, "--skip-unmapped       skip retrieve unmapped reads from BAM/SAM files", 1, v_quiet);
-        screen_message (screen_size, 2, "--quiet               quiet mode", 1, v_quiet);
-        screen_message (screen_size, 2, "--noconfig            ignore the pre-configuration file", 1, v_quiet);
+        screen_message (screen_size, 2, "-bam [STRING]   BAM file", 1, v_quiet);
+        help_message (screen_size, 2,   "                BAM file with reads aligned using BWA MEM or", 1, v_quiet);
+        help_message (screen_size, 2,   "                minimap2 against hg38 reference genome", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+        screen_message (screen_size, 2, "-r1  [STRING]   Paired-end forward fastq (supports .fq, .fastq, .gz)", 1, v_quiet);
+        help_message (screen_size, 2,   "                Forward fastq file from paired-end sequencing data.", 1, v_quiet);
+        help_message (screen_size, 2,   "                Requires -r2 to be specified.", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+        screen_message (screen_size, 2, "-r2  [STRING]   Paired-end reverse fastq (supports .fq, .fastq, .gz)", 1, v_quiet);
+        help_message (screen_size, 2,   "                Reverse fastq file from a paired-end sequencing data.", 1, v_quiet);
+        help_message (screen_size, 2,   "                Requires -r1 to be specified.", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+        screen_message (screen_size, 2, "-r0  [STRING]   Single-end fastq (supports .fq, .fastq, .gz)", 1, v_quiet);
+        help_message (screen_size, 2,   "                Fastq file from single-end sequencing data.", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+        screen_message (screen_size, 0, "", 1, v_quiet);      
+        screen_message (screen_size, 0, "General options:", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+        screen_message (screen_size, 2, "-sample    [STRING]   Sample name [default: derived from input filename]", 1, v_quiet);
+        help_message (screen_size, 2,   "                      Sample identifier used in output files. If not", 1, v_quiet);
+        help_message (screen_size, 2,   "                      specified, hla-mapper derives it from input filename.", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+        screen_message (screen_size, 2, "-output    [STRING]   Output directory [default: input directory]", 1, v_quiet);
+        help_message (screen_size, 2,   "                      Directory for output files. ", 1, v_quiet);
+        help_message (screen_size, 2,   "                      If not specified, creates 'hla-mapper' subdirectory ", 1, v_quiet);
+        help_message (screen_size, 2,   "                      next to input file.", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+        screen_message (screen_size, 2, "-threads   [INTEGER]  Number of processing threads [default: " + v_threads + "]", 1, v_quiet);
+        help_message (screen_size, 2,   "                      hla-mapper auto-detects available CPU cores and,", 1, v_quiet);
+        help_message (screen_size, 2,   "                      assigns half (maximum " + to_string(maxthreads) + " threads per run).", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+
+        screen_message (screen_size, 2, "--skip_unmapped       Skip unmapped reads (not recommended)", 1, v_quiet);
+        help_message (screen_size, 2,   "                      Excludes unmapped reads from BAM processing.", 1, v_quiet);
+        help_message (screen_size, 2,   "                      Faster execution but not recommended, as", 1, v_quiet);
+        help_message (screen_size, 2,   "                      some valid HLA reads may be among unmapped reads.", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+        screen_message (screen_size, 2, "--quiet               Suppress verbose output", 1, v_quiet);
+        help_message (screen_size, 2,   "                      Disables progress messages and verbose logging.", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
+
+       screen_message (screen_size, 2, "--help                Detailed description of each option and flag", 1, v_quiet);
+        help_message (screen_size, 2,   "", 1, v_quiet);
 
         screen_message (screen_size, 0, "", 1, v_quiet);
         return;
     }
     
-    
+
     if (v_callint == 0) {
         
         if (v_bam != "") {
             ifstream file_bam(v_bam.c_str());
             if (!file_bam)
             {
-                warnings.push_back ("Could not access the .bam file or file does not exist.");
+                warnings.push_back ("This BAM file is not accessible.");
                 v_sample = "";
                 v_r1 = "";
                 v_r2 = "";
                 v_bam = "";
-                main_dna_map();
+                main_map();
                 return;
             }
             file_bam.close();
@@ -106,10 +197,10 @@ void main_preselect ()
             ifstream file_r1(v_r1.c_str());
             if (!file_r1)
             {
-                warnings.push_back ("Could not access the r1 file or file does not exist.");
+                warnings.push_back ("This FASTQ file is not accessible.");
                 v_sample = "";
                 v_r1 = "";
-                main_dna_map();
+                main_map();
                 return;
             }
             file_r1.close();
@@ -119,11 +210,11 @@ void main_preselect ()
             ifstream file_r1(v_r0.c_str());
             if (!file_r1)
             {
-                warnings.push_back ("Could not access the r0 file or file does not exist.");
+                warnings.push_back ("This FASTQ file is not accessible.");
                 v_sample = "";
                 v_r1 = "";
                 v_r0 = "";
-                main_dna_map();
+                main_map();
                 return;
             }
             file_r1.close();
@@ -134,10 +225,10 @@ void main_preselect ()
             ifstream file_r2(v_r2.c_str());
             if (!file_r2)
             {
-                warnings.push_back ("Could not access the r2 file or file does not exist.");
+                warnings.push_back ("This FASTQ file is not accessible.");
                 v_sample = "";
                 v_r2 = "";
-                main_dna_map();
+                main_map();
                 return;
             }
             file_r2.close();
@@ -150,7 +241,7 @@ void main_preselect ()
             warnings.push_back ("hla-mapper cannot deal with .fastq and .gz at the same time.");
             v_sample = "";
             v_r1 = "";
-            main_dna_map();
+            main_map();
             return;
         }
         
@@ -160,7 +251,7 @@ void main_preselect ()
             warnings.push_back ("hla-mapper cannot deal with .fastq and .gz at the same time.");
             v_sample = "";
             v_r1 = "";
-            main_dna_map();
+            main_map();
             return;
         }
         
@@ -169,45 +260,36 @@ void main_preselect ()
             warnings.push_back ("You must indicate r1 and r2 when using paired-end sequencing data.");
             v_sample = "";
             v_r1 = "";
-            main_dna_map();
+            main_map();
             return;
         }
         
         // checking database
-        string v_db_info = v_db + "/db_dna.info";
+        string v_db_info = "";
+		if (v_rna == 0) {v_db_info = v_db + "/db_dna.info";}
+		if (v_rna == 1) {v_db_info  = v_db + "/db_rna.info";}
+		
         boost::replace_all(v_db_info, "\\ ", " ");
 
         if (! fileExists(v_db_info))
         {
-            v_message = "Could not access database " + v_db;
+            v_message = "Could not access the database " + v_db;
             warnings.push_back (v_message);
             v_sample = "";
             v_r1 = "";
-            main_dna_map();
+            main_map();
             return;
         }
+  
   
         ifstream file_db(v_db_info.c_str());
         int db_version_ok = 0;
         for( std::string line; getline( file_db, line ); )
         {
-            if (line == "hla-mapper:4.3+") {
+            if (line == dbengine) {
                 db_version_ok = 1;
                 continue;
             }
-            vector<string> db_data;
-            boost::split(db_data,line,boost::is_any_of(":"));
-            if (db_data[0] == "GENE")
-            {
-                v_genes = v_genes + db_data[1] + ",";
-                chr_hg38[db_data[1]] = db_data[2];
-            }
-
-            if (db_data[0] == "INTERGENIC")
-            {
-                if (db_data[1] == "FALSE") {v_intergenic = 0;}
-            }
-            
         }
         file_db.close();
         
@@ -217,7 +299,7 @@ void main_preselect ()
             warnings.push_back (v_message);
             v_sample = "";
             v_r1 = "";
-            main_dna_map();
+            main_map();
             return;
         }
         
@@ -229,18 +311,17 @@ void main_preselect ()
                 ifstream file_bed(v_bed.c_str());
                 if (!file_bed)
                 {
-                    warnings.push_back ("Could not access the BED file or file does not exist.");
+                    warnings.push_back ("There is something wrong with this hla-mapper database.");
                     v_sample = "";
                     v_r1 = "";
                     v_bam = "";
                     v_r2 = "";
-                    main_dna_map();
+                    main_map();
                     return;
                 }
                 file_bed.close();
             }
         }
-        
         
         
         // criando output folder
@@ -251,20 +332,25 @@ void main_preselect ()
             if (v_r1 != "") {v_output = findfilepath(v_r1) + "hla-mapper/";}
         }
         
+        string v_sample_sub = v_sample.substr(0, v_sample.size()-1);
+
         v_command = "mkdir " + v_output;
         v_system_out = GetStdoutFromCommand(v_command);
-        v_command = "mkdir " + v_output + "/log/";
+        v_command = "mkdir " + v_output + "/map/";
+        v_system_out = GetStdoutFromCommand(v_command);
+        v_command = "mkdir " + v_output + "/map/" + v_sample_sub;
+        v_system_out = GetStdoutFromCommand(v_command);
+        v_command = "mkdir " + v_output + "/map/" + v_sample_sub + "/log";
         v_system_out = GetStdoutFromCommand(v_command);
     
+        v_output = v_output + "/map/" + v_sample_sub + "/";
     
-        string v_sample_sub = v_sample.substr(0, v_sample.size()-1);
-        
         
         string v_general_log = v_output + v_sample_sub + ".log";
         ofstream general_log;
         general_log.open (v_general_log.c_str());
         
-
+    
         screen_message (screen_size, 0, "", 1, v_quiet);
         screen_message (screen_size, 0, "", 1, v_quiet);
         screen_message (screen_size, 0, "", 1, v_quiet);
@@ -288,17 +374,18 @@ void main_preselect ()
         general_log << v_message << endl;
         v_message = "Output: " + v_output;
         general_log << v_message << endl;
-
    }
-    
-    
+   
+  
     screen_message (screen_size, 0, "Initializing read selection ... please wait ...", 2, v_quiet);
 
     unordered_map <string,int> motifs_master_pre;
     string motifdbfile = "";
-    if(v_rnaseq == 0){motifdbfile = v_db + "/motif/dna/all/motif_all.txt";}
-    if(v_rnaseq == 1){motifdbfile = v_db + "/motif/rna/all/motif_all.txt";}
+    if(v_rnaseq == 0){motifdbfile = v_db + "/motif/dna/all.txt";}
+    if(v_rnaseq == 1){motifdbfile = v_db + "/motif/rna/all.txt";}
     boost::replace_all(motifdbfile, "\\ ", " ");
+
+    if (! fileExists(motifdbfile)) {warnings.push_back("Something is wrong with this hla-mapper database."); return;}
 
     ifstream motifdb (motifdbfile.c_str());
     for( std::string line; getline( motifdb, line ); )
@@ -312,12 +399,68 @@ void main_preselect ()
     if (v_r0 != "") {v_map_type = "single";}
     if (v_bam != "") {v_map_type = "unknown";}
  
+    
     if (v_bam != "")
     {
         
+		map <int,string> depth_results;
+		
+        fs::path bam(v_bam);
+        string filename = bam.filename();
+
+        ensure_bam_is_indexed(v_bam, "Indexing BAM file " + filename);
+
+		string v_command = v_samtools + " coverage -H -q 10 -r chr6:29944500-29944616 " + v_bam;
+        string result = GetStdoutFromCommand(v_command.c_str());
+		vector <string> data;
+		boost::split(data,result,boost::is_any_of("\t"));
+		if (data.size() > 5) {depth_results[stoi(data[6])] = "HLA-A";}
+		
+		
+		v_command = v_samtools + " coverage -H -q 10 -r chr6:31355107-31355223 " + v_bam;
+        result = GetStdoutFromCommand(v_command.c_str());
+		boost::split(data,result,boost::is_any_of("\t"));
+		if (data.size() > 5) {depth_results[stoi(data[6])] = "HLA-B";}
+		
+		v_command = v_samtools + " coverage -H -q 10 -r chr6:31269493-31269525 " + v_bam;
+        result = GetStdoutFromCommand(v_command.c_str());
+		boost::split(data,result,boost::is_any_of("\t"));
+		if (data.size() > 5) {depth_results[stoi(data[6])] = "HLA-C";}
+	
+		v_command = v_samtools + " coverage -H -q 10 -r chr6:32581557-32581838 " + v_bam;
+        result = GetStdoutFromCommand(v_command.c_str());
+		boost::split(data,result,boost::is_any_of("\t"));
+		if (data.size() > 5) {depth_results[stoi(data[6])] = "HLA-DRB1";}
+		
+		float reduce = 0;
+		string reducegene = "";
+		for (auto item : depth_results)
+		{
+			
+			reduce = float(downsampling) / float(item.first);
+			reducegene = item.second;
+			break;
+		}
+		
+        if ((reduce < 1) && (reducegene != "")) {
+			screen_message (screen_size, 0, "Downsampling BAM file to aprox. " + to_string(downsampling) + "X for " + reducegene + " ... ", 2, v_quiet);
+			string newbam = v_output + v_sample + "downsampled.bam";
+			v_command = v_samtools + " view -h -b -s " + to_string(reduce) + " -o " + newbam + " " + v_bam;
+			result = GetStdoutFromCommand(v_command.c_str());
+			v_command = v_samtools + " index " + newbam;
+			result = GetStdoutFromCommand(v_command.c_str());
+			v_bam = newbam;
+            screen_message (screen_size, 0, "Downsampling BAM file to aprox. " + to_string(downsampling) + "X for " + reducegene + " ... done", 1, v_quiet);
+		}
+ 
+		
+		
+
+		
+		
         screen_message (screen_size, 0, "Extracting mapped reads from BAM file ... please wait ...", 2, v_quiet);
         
-        string v_command = v_samtools + " view -H " + v_bam;
+        v_command = v_samtools + " view -H " + v_bam;
         string head = GetStdoutFromCommand(v_command.c_str());
         vector <string> heads;
         boost::split(heads,head,boost::is_any_of("\n"));
@@ -329,11 +472,11 @@ void main_preselect ()
             if (data[0] == "@SQ") {if (data[1].substr(3) == "chr6") {usechr = 1;}}
         }
         
-        v_bed = "'" + v_db + "/bed/select_rna.bed'";
+        v_bed = "";
         if (v_rnaseq == 1) {v_bed = "'" + v_db + "/bed/select_rna.bed'";}
         if (v_rnaseq == 0) {v_bed = "'" + v_db + "/bed/select_dna.bed'";}
+		if (v_nanopore == 1) {v_bed = "'" + v_db + "/bed/select_dna_nanopore.bed'";}
         boost::replace_all(v_bed, "\\ ", " ");
-
  
         screen_message (screen_size, 0, "Extracting mapped reads from BAM file ... please wait ...", 2, v_quiet);
         
@@ -343,57 +486,61 @@ void main_preselect ()
         string v_hg38_bam = v_output + v_sample + "hg38.bam";
         string v_hg38_unmapped = v_output + v_sample + "hg38.unmapped.sam";
         string v_hg38_unmapped_bam = v_output + v_sample + "hg38.unmapped.bam";
-        string log = v_output + "/log/hg38_extract.log";
-        string v_r0_tmp = v_output + v_sample + "mapped_r0.tmp.fq";;
-        string v_r1_tmp = v_output + v_sample + "mapped_r1.tmp.fq";;
-        string v_r2_tmp = v_output + v_sample + "mapped_r2.tmp.fq";;
-//        string v_r0_unmapped_tmp = v_output + v_sample + "unmapped_r0.tmp.fq";;
-//        string v_r1_unmapped_tmp = v_output + v_sample + "unmapped_r1.tmp.fq";;
-//        string v_r2_unmapped_tmp = v_output + v_sample + "unmapped_r2.tmp.fq";;
+        string log = v_output + "/log/hg38_extract_mapped.log";
+        string v_r0_tmp = v_output + v_sample + "mapped_r0.tmp.fq";
+        string v_r1_tmp = v_output + v_sample + "mapped_r1.tmp.fq";
+        string v_r2_tmp = v_output + v_sample + "mapped_r2.tmp.fq";
         
-        v_command = v_samtools + " view -@ " + v_threads + " -ML " + v_bed + " " + v_bam + " > " + v_hg38_sam_region + " 2>" + log;
-        system (v_command.c_str());
-		if (! fileExists(v_hg38_sam_region)) {
-			warnings.push_back ("Extraction failed!");
+
+        unordered_map <string,int> reads;
+
+        v_command = "(" + v_samtools + " view -@ " + v_threads + " -ML " + v_bed + " " + v_bam + " | cut -f1) 2> " + log;
+        FILE* pipe = popen(v_command.c_str(), "r");
+        if (!pipe) {
+            warnings.push_back ("Extraction failed!");
             return;
-		}
-		if (filesize(v_hg38_sam_region.c_str()) == 0) {
+        }
+        char buffer[256];
+        while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+            size_t len = std::strcspn(buffer, "\n");
+            buffer[len] = '\0';
+            reads[buffer]++; 
+        }
+        int status = pclose(pipe);
+        if (reads.size() == 0) {
 			warnings.push_back ("Extraction failed!");
+            v_callint = 2;
             return;
 		}
 
-		unordered_map <string,int> reads;
-		
-		ifstream sam1 (v_hg38_sam_region.c_str());
-        for( std::string line; getline( sam1, line ); )
-        {
-            if (line == "") {continue;}
-			vector <string> data;
-			boost::split(data,line,boost::is_any_of("\t"));
-			reads[data[0]] = 1;
-		}
-		sam1.close();
-		
-		
-		
+
+
 		if (v_skip_unmapped == 0) {
 
             screen_message (screen_size, 0, "Extracting unmapped reads from BAM file ... please wait ...", 2, v_quiet);
-            
-            v_command = v_samtools + " view -@ " + v_threads + " -f4 " + v_bam + " > " + v_hg38_unmapped +  " 2>" + log;
-            system (v_command.c_str());
-			
-			ifstream sam1 (v_hg38_unmapped.c_str());
-			for( std::string line; getline( sam1, line ); )
-			{
-				if (line == "") {continue;}
-				vector <string> data;
-				boost::split(data,line,boost::is_any_of("\t"));
-				reads[data[0]] = 1;
-			}
-			sam1.close();
+
+            string logunmap = v_output + "/log/hg38_extract_unmapped.log";
+            v_command = "(" + v_samtools + " view -@ " + v_threads + " -f 4 " + v_bam + " | cut -f1) 2> " + logunmap;
+            FILE* pipe = popen(v_command.c_str(), "r");
+            if (!pipe) {
+                warnings.push_back ("Extraction failed!");
+                return;
+            }
+            char buffer[256];
+            while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+                size_t len = std::strcspn(buffer, "\n");
+                buffer[len] = '\0';
+                reads[buffer]++; 
+            }
+            int status = pclose(pipe);
+            if (reads.size() == 0) {
+                warnings.push_back ("No unmapped reads!");
+            } 
         }
-		
+
+
+        screen_message (screen_size, 0, "Extracting reads using read ids ... please wait ...", 2, v_quiet);
+      
 		ofstream OUTreads;
         OUTreads.open (v_read_names.c_str());
 		for (auto item : reads)
@@ -406,16 +553,18 @@ void main_preselect ()
 			warnings.push_back ("Extraction failed!");
             return;
 		}
-		
-        if (v_verbose == 1) {screen_message (screen_size, 0, "Producing SAM file ... please wait ...", 1, v_quiet);}
-		v_command = v_samtools + " view -@ " + v_threads + " -h -N " + v_read_names + " " + v_bam + " > " + v_hg38_sam + " 2>" + log;
-        system (v_command.c_str());
-	
-  
-        if (v_verbose == 1) {screen_message (screen_size, 0, "Converting SAM to FASTQ ... please wait ...", 1, v_quiet);}
+        reads.clear();
         
-        v_command = v_samtools + " fastq -0 " + v_r0_tmp + " -1 " + v_r1_tmp + " -2 " + v_r2_tmp  + " " + v_hg38_sam + " 2>" + log;
+		
+
+
+        log = v_output + "/log/hg38_extract_readids.log";
+		v_command = "(" + v_samtools + " view -h -@ " + v_threads + " -u -N " + v_read_names + " " + v_bam + " | " + v_samtools + " fastq -@ " + v_threads + " -F 0 -0 " + v_r0_tmp + " -1 " + v_r1_tmp + " -2 " + v_r2_tmp + " - ) 2> " + log;
+        if (v_nanopore == 1) {        
+		    v_command = "(" + v_samtools + " view -h -@ " + v_threads + " -u -N " + v_read_names + " " + v_bam + " | " + v_samtools + " fastq -@ " + v_threads + " -F 0 -T MM,ML,MN -0 " + v_r0_tmp + " -1 " + v_r1_tmp + " -2 " + v_r2_tmp + " - ) 2> " + log;
+        }
         system (v_command.c_str());
+
 
         v_map_type = "paired";
         double sizemR0 = filesize(v_r0_tmp.c_str());
@@ -470,8 +619,8 @@ void main_preselect ()
             std::string::size_type i = idr1.find(s);
             if (i != std::string::npos)
                 idr1.erase(i, s.length());
-            
-            
+
+                
             results.emplace_back(
             pool.enqueue([idr1, seqr1, infor1, qualr1, &motifs_master_pre, &selected_results,  &bit_processed, &counter, filelength]
             {
@@ -492,6 +641,7 @@ void main_preselect ()
                     if ( motifs_master_pre.find(sub) != motifs_master_pre.end() ) {
                         hitcount++;
                         c = c + 1;
+						if (v_nanopore == 1) {c = c + 30;}
                     }
                     
                     if (hitcount == minhit) {
@@ -634,7 +784,7 @@ void main_preselect ()
 
     
     
-    
+
     
     
     if (v_bam == "") {
@@ -835,7 +985,7 @@ void main_preselect ()
                             master_counter++;
                             if (counter == v_buffer)
                             {
-                               v_message = "Selecting reads ... " + to_string(master_counter) + " have been processed ...";
+                               v_message = "Selecting reads ... " + to_string(master_counter) + " processed ...";
                                screen_message (screen_size, 0, v_message, 2, v_quiet);
                                counter = 0;
                             }
@@ -1010,7 +1160,7 @@ void main_preselect ()
                             master_counter++;
                             if (counter == v_buffer)
                             {
-                               v_message = "Selecting reads ... " + to_string(master_counter) + " sequences were processed ...";
+                               v_message = "Selecting reads ... " + to_string(master_counter) + " processed ...";
                                screen_message (screen_size, 0, v_message, 2, v_quiet);
                                counter = 0;
                             }
@@ -1042,11 +1192,7 @@ void main_preselect ()
          screen_message (screen_size, 0, "Selecting reads: done", 1, v_quiet);
     }
     
-    
-    
-    
-
-    
+      
     
     screen_message (screen_size, 0, "Trimming selected reads ... please wait ...", 2, v_quiet);
 
@@ -1203,6 +1349,65 @@ void main_preselect ()
     }
     
     
+    if (v_callint == 0) {
+
+
+        string v_hg38_sam_region = v_output + v_sample + "hg38.region.sam";
+        string v_hg38_sam = v_output + v_sample + "hg38.sam";
+        string v_read_names = v_output + v_sample + "read_names.txt";
+        string v_hg38_bam = v_output + v_sample + "hg38.bam";
+        string v_hg38_unmapped = v_output + v_sample + "hg38.unmapped.sam";
+        string v_hg38_unmapped_bam = v_output + v_sample + "hg38.unmapped.bam";
+        string v_r0_tmp = v_output + v_sample + "mapped_r0.tmp.fq";;
+        string v_r1_tmp = v_output + v_sample + "mapped_r1.tmp.fq";;
+        string v_r2_tmp = v_output + v_sample + "mapped_r2.tmp.fq";;
+        removefile(v_hg38_sam_region,v_debug);
+        removefile(v_hg38_bam,v_debug);
+        removefile(v_hg38_sam,v_debug);
+        removefile(v_hg38_unmapped,v_debug);
+        removefile(v_hg38_unmapped_bam,v_debug);
+
+        removefile(v_r0_tmp,v_debug);
+        removefile(v_r1_tmp,v_debug);
+        removefile(v_r2_tmp,v_debug);
+
+        vector <string> commands;
+        string selectcleanR0 = v_output + v_sample + "selected.trim.R0.fastq";
+        string selectcleanR1 = v_output + v_sample + "selected.trim.R1.fastq";
+        string selectcleanR2 = v_output + v_sample + "selected.trim.R2.fastq";
+        string selectR0 = v_output + v_sample + "selected.R0.fastq";
+        string selectR1 = v_output + v_sample + "selected.R1.fastq";
+        string selectR2 = v_output + v_sample + "selected.R2.fastq";
+
+        commands.push_back(selectcleanR0);
+        commands.push_back(selectcleanR1);
+        commands.push_back(selectcleanR2);
+        commands.push_back(selectR0);
+        commands.push_back(selectR1);
+        commands.push_back(selectR2);
+        commands.push_back(v_read_names);
+
+        ThreadPool pool(2);
+        std::vector< std::future<int> > results;
+            
+        for( auto & item : commands)
+            {
+ 
+                results.emplace_back(
+                        pool.enqueue([item]
+                        {
+                            if (! fileExists(item)) {return 1;}
+                            string cmd = "gzip " + item;
+                            GetStdoutFromCommand(cmd.c_str());
+                            return 1;
+                        })
+                        );
+            }
+            for(auto && result: results){result.get();} // waiting for all threads
+
+
+    }
+
 }
     
       

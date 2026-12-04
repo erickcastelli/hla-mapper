@@ -1,10 +1,9 @@
-//
-//  setup.hpp
 //  hla-mapper
 //
-//  Created by Erick Castelli on 23/08/21.
-//  Copyright © 2021 GeMBio.Unesp. All rights reserved.
-//
+//  Created by Erick C. Castelli
+//  2026 GeMBio.Unesp.
+//  erick.castelli@unesp.br
+// Contributions from code on the web
 
 #ifndef setup_hpp
 #define setup_hpp
