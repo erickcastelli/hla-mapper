@@ -4114,10 +4114,10 @@ void main_genotype() {
 		outcall.open (callsfile.c_str());
 
 		if ((v_full == 1) || (v_customize == 1)) {
-			outcall << "Sample\tGene\tCopy_number\tCall\tAggregated\tThree-field\tRatio\tMissmatches\tMissings\tObs\tNotes" << endl;
+			outcall << "Sample\tGene\tCopy_number\tCall\tAggregated\tThree-field\tRatio\tMismatches\tMissings\tObs\tNotes" << endl;
 		}
 		else {
-			outcall << "Sample\tGene\tCopy_number\tCall\tThree-field\tRatio\tMissmatches\tMissings\tObs\tNotes" << endl;
+			outcall << "Sample\tGene\tCopy_number\tCall\tThree-field\tRatio\tMismatches\tMissings\tObs\tNotes" << endl;
 		}
 
 		for (auto item : filepaths)

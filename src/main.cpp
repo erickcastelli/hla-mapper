@@ -44,7 +44,7 @@ string Program_name = "hla-mapper";
 string Program_company = "GeMBio.Unesp";
 string Program_version = "5.0b";
 string Program_author = "Erick C. Castelli";
-string Program_date = "Dec 10th 20026";
+string Program_date = "Dec 10th 2026";
 string Program_website = "https://github.com/erickcastelli/hla-mapper";
 string dbengine = "engine:hla-mapper5:1";
 
