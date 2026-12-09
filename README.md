@@ -64,7 +64,7 @@ It supports:
 
 ### Compatibility & Depth Requirements
 * **Data Compatibility:** Tested on Illumina WGS, Illumina WES, Oxford Nanopore R10.4.1 WGS, and commercial targeted HLA kits. *(Ion Torrent may work with adjustments but has not been officially validated)*.
-* **System Requirements:** Tested on Linux (Ubuntu 22.04 / 24.04 LTS) and WSL2/Linux. *(MacOS may work with minor adjustments, particularly using the Docker version)*.
+* **System Requirements:** Tested on Linux (Ubuntu 22.04 / 24.04 LTS) and WSL2/Linux with Ubuntu 22. For macOS, use the Docker installation.
 * **Read Depth Recommendations:**
   * **WGS & Oxford Nanopore:** Coverage $\ge$ **30x**.
   * **WES:** Coverage $\ge$ **50x**.
@@ -129,18 +129,33 @@ cd hla-mapper
 ```
 
 3. Build the hla-mapper image. This might take a while.
+
+For Linux, use:
 ```bash
-docker build -t hla-mapper -f Dockerfile .
+docker build -t hla-mapper -f Dockerfile.txt .
 or
-sudo docker build -t hla-mapper -f Dockerfile .
+sudo docker build -t hla-mapper -f Dockerfile.txt .
+```
+For macOS with M chips, use:
+```bash
+docker build --platform linux/amd64 -t hla-mapper -f Dockerfile.txt .
 ```
 
+
 4. Once completed, you may run the hla-mapper Docker image like this:
+
+For Linux, use:
 ```bash
 docker run -it hla-mapper
 or
 sudo docker run -it hla-mapper
 ```
+
+For macOS, use:
+```bash
+docker run -platform linux/amd64 -it hla-mapper
+```
+
 
 5. Now, type `hla-mapper`. The program should be available, with all dependencies and the database already set.
 ```bash
@@ -151,9 +166,17 @@ hla-mapper
 
 
 7. To run Docker with access to the host system, you may use a command like this: `/home/<your_username>` is the path to the folder where the data you want to process is, and `/data` is how you can access it inside the docker image.
+
+For Linux:
 ```bash
 docker run -it -v [your_folder]:/home/data hla-mapper
 ```
+
+For macOS:
+```bash
+docker run --platform linux/amd64 -it -v [your_folder]:/home/data hla-mapper
+```
+
 [Back to Summary](#summary)
 
 
@@ -418,7 +441,7 @@ hla-mapper genotype -output /path/to/output_directory --customized --plots
 | `Gene` | Target gene |
 | `Copy_number` | Copy number detected by `ncopy` (Default: 2) |
 | `Call` | 4-field resolution allele calls (with ambiguities if present) |
-| `Aggregate` | Aggregated ambiguity allele combinations |
+| `Aggregated` | Aggregated ambiguity allele combinations |
 | `Three-field` | 3-field resolution allele calls |
 | `Ratio` | Ratio of variants/haplotypes fitting the allele call |
 | `Mismatches` | Mismatches relative to `hg38` reference |
